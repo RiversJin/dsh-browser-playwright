@@ -1,6 +1,6 @@
 {
   "name": "dsh-browser-playwright",
-  "version": "0.1.1-rivers.2",
+  "version": "0.1.1-rivers.4",
   "description": "Playwright-powered browser capability for DeepSeek Harness: accessibility-snapshot interaction with stable element refs, session-scoped browser sessions, screenshots as attachments.",
   "license": "MIT",
   "type": "module",
@@ -26,6 +26,10 @@
     "./subagent": {
       "types": "./lib/subagent.d.ts",
       "default": "./lib/subagent.js"
+    },
+    "./agent-tool": {
+      "types": "./lib/agent-tool.d.ts",
+      "default": "./lib/agent-tool.js"
     },
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"

@@ -3,11 +3,14 @@ import assert from 'node:assert/strict'
 import { Context } from '@deepseek-ai/cordis'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import { CallId } from '@deepseek-ai/dsh-llm'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import BrowserRuntime from '../src/service.ts'
 import { PlaywrightProvider } from '../src/playwright.ts'
 import type { PlaywrightConfig } from '../src/playwright.ts'
 import * as browserTool from '../src/tool.ts'
 import type { ToolConfig } from '../src/tool.ts'
+import type { BrowserProvider, BrowserSession } from '../src/types.ts'
 
 const pwConfig: PlaywrightConfig = {
   launch: { channel: 'chrome', headless: true, viewport: { width: 1280, height: 800 }, navigationTimeoutMs: 5000, ignoreHTTPSErrors: false },
@@ -92,4 +95,38 @@ test('enabledTools exposes only the requested child-scoped browser surface', asy
     'browser_navigate',
     'browser_snapshot',
   ])
+})
+
+test('child-scoped tools execute through a separately injected host browser runtime', async () => {
+  const host = new Context()
+  await host.plugin(BrowserRuntime)
+  const session = {
+    owner: 'child-agent',
+    tabs: async () => [{ index: 0, url: 'https://example.test/', title: 'Example' }],
+  } as unknown as BrowserSession
+  const provider: BrowserProvider = {
+    id: 'stub',
+    available: () => true,
+    acquire: async () => session,
+    disposeOwner: async () => {},
+    dispose: async () => {},
+  }
+  host.browser.registerProvider(provider)
+
+  const child = new Context()
+  await child.plugin(SystemPrompt)
+  await child.plugin(ToolRuntime)
+  browserTool.apply(child, { ...toolConfig, enabledTools: ['tabs'] }, host)
+
+  const result = await child.tools.execute({
+    signal: new AbortController().signal,
+    callId: CallId('child-browser-tabs'),
+    name: 'browser_tabs',
+    arguments: {},
+    agent: { session: { id: 'child-agent' } } as unknown as Agent,
+  })
+  assert.equal(result.isError, false)
+  assert.deepEqual(result.value, {
+    tabs: [{ index: 0, url: 'https://example.test/', title: 'Example' }],
+  })
 })

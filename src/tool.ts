@@ -218,7 +218,7 @@ function extractionPrompt(instruction: string, data: unknown): string {
  * @param ctx - plugin context carrying browser, tools, and the optional services.
  * @param config - tool naming and safety configuration.
  */
-export function apply(ctx: Context, config: ToolConfig): () => void {
+export function apply(ctx: Context, config: ToolConfig, runtimeCtx: Context = ctx): () => void {
   if (!/^[a-z][a-z0-9_]*$/.test(config.toolPrefix)) {
     throw new Error('browser-tool: toolPrefix must match [a-z][a-z0-9_]*')
   }
@@ -234,6 +234,11 @@ export function apply(ctx: Context, config: ToolConfig): () => void {
     throw new Error('browser-tool: enabledTools contains unknown names: ' + unknown.join(', '))
   }
   const disposers: (() => void)[] = []
+  // Registrations belong to `ctx`, but a delegated child may consume a
+  // browser service injected into the host plugin context. Capture that
+  // service now so later tool execution does not resolve it through the
+  // child's unrelated Cordis fiber.
+  const browser = runtimeCtx.browser
   const register = (definition: ToolDefinition): void => {
     const base = definition.name.slice(config.toolPrefix.length)
     if (enabled !== undefined && !enabled.has(base)) return
@@ -248,12 +253,12 @@ export function apply(ctx: Context, config: ToolConfig): () => void {
 
   /** Acquire the calling session's live browser session. */
   const acquire = (exec: ToolExecution): Promise<BrowserSession> =>
-    ctx.browser.acquire(ownerFor(exec), exec.signal)
+    browser.acquire(ownerFor(exec), exec.signal)
 
   const services = (): OptionalServices => {
     const out: OptionalServices = {}
-    const attachments = ctx.get('attachments')
-    const llm = ctx.get('llm')
+    const attachments = runtimeCtx.get('attachments')
+    const llm = runtimeCtx.get('llm')
     if (attachments !== undefined) out.attachments = attachments as unknown as AttachmentServiceLike
     if (llm !== undefined) out.llm = llm as unknown as LlmServiceLike
     return out

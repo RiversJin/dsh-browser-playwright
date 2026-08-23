@@ -50,9 +50,19 @@ export function installBrowserAgentTools(
   childCtx: Context,
   fetchTimeoutMs: number,
   fetchMaxOutputChars: number,
+  runtimeCtx: Context = childCtx,
 ): () => void {
-  applyWebFetchTool(childCtx, fetchTimeoutMs, fetchMaxOutputChars)
-  return installBrowserTools(childCtx, CHILD_TOOL_CONFIG)
+  // Tool and prompt registrations must stay child-scoped, while the actual
+  // browser/web providers are host-owned. The upstream fetch helper captures
+  // its context for later execution, so give it a narrow adapter containing
+  // child registries and the already-injected host web service.
+  const fetchCtx = {
+    tools: childCtx.tools,
+    systemPrompt: childCtx.systemPrompt,
+    web: runtimeCtx.web,
+  } as unknown as Context
+  applyWebFetchTool(fetchCtx, fetchTimeoutMs, fetchMaxOutputChars)
+  return installBrowserTools(childCtx, CHILD_TOOL_CONFIG, runtimeCtx)
 }
 
 type Descriptor = {
@@ -77,7 +87,11 @@ export function isBrowserSubagentDescriptor(value: Descriptor | undefined, marke
   return Array.isArray(filter.allow) && filter.allow.length === 0 && filter.deny === undefined
 }
 
-function install(childCtx: Context & { agent: Agent }, config: ConfigShape): () => void {
+function install(
+  childCtx: Context & { agent: Agent },
+  runtimeCtx: Context,
+  config: ConfigShape,
+): () => void {
   if (!isBrowserSubagentDescriptor(descriptorOf(childCtx), config.marker)) return () => {}
 
   const disposers: (() => void)[] = []
@@ -96,6 +110,7 @@ function install(childCtx: Context & { agent: Agent }, config: ConfigShape): () 
       childCtx,
       config.fetchTimeoutMs,
       config.fetchMaxOutputChars,
+      runtimeCtx,
     ))
   } catch (error) {
     for (const dispose of disposers.splice(0).reverse()) dispose()
@@ -104,7 +119,7 @@ function install(childCtx: Context & { agent: Agent }, config: ConfigShape): () 
 
   return () => {
     for (const dispose of disposers.splice(0).reverse()) dispose()
-    void childCtx.browser.disposeOwner(owner).catch(error => {
+    void runtimeCtx.browser.disposeOwner(owner).catch(error => {
       childCtx.logger.warn('browser-subagent: failed to close browser owner %s: %s', owner, String(error))
     })
   }
@@ -112,6 +127,6 @@ function install(childCtx: Context & { agent: Agent }, config: ConfigShape): () 
 
 export function apply(ctx: Context, config: ConfigShape): () => void {
   return ctx.subagents.registerContinuableSetup(childCtx =>
-    install(childCtx as Context & { agent: Agent }, config),
+    install(childCtx as Context & { agent: Agent }, ctx, config),
   )
 }

@@ -14,6 +14,8 @@ export type { BrowserRuntimeConfig } from './service.ts'
 export { PlaywrightProvider, assertAllowedUrl, Config as PlaywrightConfigSchema } from './playwright.ts'
 export type { PlaywrightConfig, PageData } from './playwright.ts'
 export { BROWSER_SUBAGENT_MARKER } from './subagent.ts'
+export { Config as BrowserAgentToolConfigSchema } from './agent-tool.ts'
+export type { BrowserAgentToolConfig } from './agent-tool.ts'
 export type {
   BrowserNode,
   BrowserProvider,
