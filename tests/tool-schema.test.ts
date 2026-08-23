@@ -79,3 +79,17 @@ test('invalid tool prefixes fail plugin load', async () => {
   await root.plugin(BrowserRuntime)
   assert.throws(() => browserTool.apply(root, { ...toolConfig, toolPrefix: 'Bad-Prefix!' }), /toolPrefix/)
 })
+
+test('enabledTools exposes only the requested child-scoped browser surface', async () => {
+  const root = new Context()
+  await root.plugin(SystemPrompt)
+  await root.plugin(ToolRuntime)
+  await root.plugin(BrowserRuntime)
+  root.browser.registerProvider(new PlaywrightProvider(pwConfig))
+  browserTool.apply(root, { ...toolConfig, enabledTools: ['navigate', 'snapshot', 'close'] })
+  assert.deepEqual(root.tools.schemas().map(schema => schema.name).sort(), [
+    'browser_close',
+    'browser_navigate',
+    'browser_snapshot',
+  ])
+})

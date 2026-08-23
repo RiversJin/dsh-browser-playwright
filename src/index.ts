@@ -13,6 +13,7 @@ export { default as BrowserRuntime } from './service.ts'
 export type { BrowserRuntimeConfig } from './service.ts'
 export { PlaywrightProvider, assertAllowedUrl, Config as PlaywrightConfigSchema } from './playwright.ts'
 export type { PlaywrightConfig, PageData } from './playwright.ts'
+export { BROWSER_SUBAGENT_MARKER } from './subagent.ts'
 export type {
   BrowserNode,
   BrowserProvider,
@@ -23,4 +24,3 @@ export type {
   TabInfo,
 } from './types.ts'
 export type { ToolConfig } from './tool.ts'
-

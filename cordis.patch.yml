@@ -1,6 +1,6 @@
-# dsh-browser-playwright bundle layer: the browser seam, the Playwright
-# provider, and the model-facing tool family. Applied as one insert over the
-# profile's entry list; rows are patchable by id like every other plugin.
+# Rivers variant: keep the browser seam and Playwright provider on the host,
+# but install model-facing browser tools only inside explicitly marked
+# continuable subagents.  The root/Qiyue agent receives no browser_* tools.
 - insert:
     - id: browser
       name: 'dsh-browser-playwright/service'
@@ -10,6 +10,7 @@
       name: 'dsh-browser-playwright/playwright'
       config:
         launch:
+          executablePath: /etc/profiles/per-user/rivers/bin/chromium
           headless: true
           viewport:
             width: 1280
@@ -18,5 +19,5 @@
           ignoreHTTPSErrors: false
         idleTimeoutMs: 600000
         maxSessions: 8
-    - id: browser-tool
-      name: 'dsh-browser-playwright/tool'
+    - id: browser-subagent
+      name: 'dsh-browser-playwright/subagent'

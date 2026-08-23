@@ -9,7 +9,7 @@
 
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
-import { defineTool, type ToolExecution } from '@deepseek-ai/dsh-tools'
+import { defineTool, type ToolDefinition, type ToolExecution } from '@deepseek-ai/dsh-tools'
 import { BlockAssembler, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, GenerateOptions, StreamChunk } from '@deepseek-ai/dsh-llm'
 import type { ImageAttachmentRef, SaveImageAttachment } from '@deepseek-ai/dsh-attachment'
@@ -36,6 +36,8 @@ export interface ToolConfig {
   maxWaitMs: number
   /** Default value of the snapshot tool's interactiveOnly flag. */
   interactiveOnlyDefault: boolean
+  /** Optional base-name allowlist. Omitted means the complete tool family. */
+  enabledTools?: string[]
   /** Auxiliary extraction configuration; omitted means browser_extract is unconfigured. */
   extract?: {
     /** Auxiliary LLM provider route for browser_extract. */
@@ -55,6 +57,7 @@ export const Config: z<ToolConfig> = z.object({
   allowEvaluate: z.boolean().default(false),
   maxWaitMs: z.number().default(60000),
   interactiveOnlyDefault: z.boolean().default(false),
+  enabledTools: z.array(z.string()),
   extract: z.object({
     provider: z.string(),
     model: z.string(),
@@ -215,11 +218,27 @@ function extractionPrompt(instruction: string, data: unknown): string {
  * @param ctx - plugin context carrying browser, tools, and the optional services.
  * @param config - tool naming and safety configuration.
  */
-export function apply(ctx: Context, config: ToolConfig): void {
+export function apply(ctx: Context, config: ToolConfig): () => void {
   if (!/^[a-z][a-z0-9_]*$/.test(config.toolPrefix)) {
     throw new Error('browser-tool: toolPrefix must match [a-z][a-z0-9_]*')
   }
   const p = (base: string): string => config.toolPrefix + base
+  const enabled = config.enabledTools === undefined ? undefined : new Set(config.enabledTools)
+  const known = new Set([
+    'navigate', 'snapshot', 'click', 'fill', 'press', 'scroll', 'back', 'forward',
+    'wait', 'tabs', 'switch_tab', 'open_tab', 'close_tab', 'screenshot', 'extract',
+    'evaluate', 'close',
+  ])
+  const unknown = [...enabled ?? []].filter(tool => !known.has(tool))
+  if (unknown.length > 0) {
+    throw new Error('browser-tool: enabledTools contains unknown names: ' + unknown.join(', '))
+  }
+  const disposers: (() => void)[] = []
+  const register = (definition: ToolDefinition): void => {
+    const base = definition.name.slice(config.toolPrefix.length)
+    if (enabled !== undefined && !enabled.has(base)) return
+    disposers.push(ctx.tools.register(definition))
+  }
 
   /** Resolve the calling session's browser owner key. */
   const ownerFor = (exec: ToolExecution): string => {
@@ -240,7 +259,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     return out
   }
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('navigate'),
     description: 'Navigate the persistent browser to a URL and return the new page snapshot. '
       + 'The snapshot lists visible elements with stable ref= identifiers for later click/fill calls.',
@@ -256,7 +275,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('snapshot'),
     description: 'Return the current page snapshot: URL, title, and visible elements with stable ref= identifiers. '
       + 'Use this after dynamic content changes to refresh refs before clicking.',
@@ -271,7 +290,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('click'),
     description: 'Click the element with the given ref from the latest snapshot and return the new snapshot. '
       + 'Refs go stale after navigation or DOM changes: call ' + p('snapshot') + ' again if a ref fails.',
@@ -285,7 +304,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('fill'),
     description: 'Replace the value of the input or select referenced by the latest snapshot. '
       + 'For <select> elements the text selects the matching option label.',
@@ -300,7 +319,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('press'),
     description: 'Press a keyboard key (e.g. Enter, Tab, ArrowDown, Escape) on the referenced element.',
     parameters: {
@@ -314,7 +333,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('scroll'),
     description: 'Scroll the page (or bring the referenced element into view) and return the new snapshot.',
     parameters: {
@@ -330,7 +349,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('back'),
     description: 'Navigate history back and return the new snapshot.',
     parameters: {},
@@ -341,7 +360,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('forward'),
     description: 'Navigate history forward and return the new snapshot.',
     parameters: {},
@@ -352,7 +371,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('wait'),
     description: 'Wait a fixed duration for slow pages or lazy content to settle.',
     parameters: {
@@ -369,7 +388,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('tabs'),
     description: 'List the open tabs of this session with their indexes, URLs, and titles.',
     parameters: {},
@@ -381,7 +400,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('switch_tab'),
     description: 'Activate the tab at the given index and return its snapshot.',
     parameters: {
@@ -394,7 +413,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('open_tab'),
     description: 'Open a new tab at the given URL and return its snapshot.',
     parameters: {
@@ -409,7 +428,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('close_tab'),
     description: 'Close the tab at the given index. Closing the last tab resets it to a blank page.',
     parameters: {
@@ -423,7 +442,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('screenshot'),
     description: 'Capture a PNG screenshot of the current page (or the referenced element) and store it '
       + 'as a durable image attachment the model can view.',
@@ -458,7 +477,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('extract'),
     description: 'Extract structured data from the current page: describe what you want in plain language, '
       + 'and the tool returns one parsed JSON value built from the page content. Requires the extract '
@@ -509,7 +528,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('evaluate'),
     description: 'Evaluate one JavaScript expression in the page and return its JSON-serializable result. '
       + 'Disabled by default; the deployment must enable allowEvaluate.',
@@ -529,7 +548,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
     },
   }))
 
-  ctx.tools.register(defineTool({
+  register(defineTool({
     name: p('close'),
     description: 'Close this session\'s browser (all tabs and cookies). The next browser call starts a fresh session.',
     parameters: {},
@@ -540,4 +559,7 @@ export function apply(ctx: Context, config: ToolConfig): void {
       return null
     },
   }))
+  return () => {
+    for (const dispose of disposers.splice(0).reverse()) dispose()
+  }
 }
