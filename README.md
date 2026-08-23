@@ -8,7 +8,7 @@ Playwright-powered browser capability for [DeepSeek Harness](https://github.com/
 dsh plugin --profile <name> add dsh-browser-playwright
 ```
 
-This Rivers variant mounts three rows: the `ctx.browser` seam (`service`), the Playwright provider (`playwright`), and a child-only browser setup (`subagent`). The root agent receives no `browser_*` tools. A preset must expose a fixed `browser_agent` continuable child whose persona starts with `[dsh-browser-subagent:v1]` and whose inherited tool filter is `allow: []`.
+This Rivers variant mounts four rows: DSH's anonymous HTTP(S) fetch provider (`web-fetch-http`), the `ctx.browser` seam (`service`), the Playwright provider (`playwright`), and a child-only browser setup (`subagent`). The root agent receives no `web_fetch` or `browser_*` tools. A preset must expose a fixed `browser_agent` continuable child whose persona starts with `[dsh-browser-subagent:v1]` and whose inherited tool filter is `allow: []`.
 
 The marked child receives `web_fetch`, ordinary browser interaction tools, and the host-provided `report` tool. It should prefer lightweight fetches for static pages and start Chromium only for dynamic interaction. `web_search`, `browser_extract`, and `browser_evaluate` are deliberately absent; Soul persona/memory sections are shadowed, and the child's browser context is closed when it ends. This is prompt-injection containment, not a network boundary: private-network destinations are not blocked by this variant.
 

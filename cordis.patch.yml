@@ -2,6 +2,13 @@
 # but install model-facing browser tools only inside explicitly marked
 # continuable subagents.  The root/Qiyue agent receives no browser_* tools.
 - insert:
+    - id: web-fetch-http
+      name: '@deepseek-ai/dsh-web-fetch-http'
+      config:
+        maxResponseBytes: 2000000
+        maxBodyChars: 100000
+        timeoutMs: 45000
+        maxRedirects: 5
     - id: browser
       name: 'dsh-browser-playwright/service'
       config:
