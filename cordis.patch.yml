@@ -21,3 +21,6 @@
         maxSessions: 8
     - id: browser-subagent
       name: 'dsh-browser-playwright/subagent'
+      config:
+        fetchTimeoutMs: 30000
+        fetchMaxOutputChars: 50000

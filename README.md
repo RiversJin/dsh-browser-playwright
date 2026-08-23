@@ -10,7 +10,7 @@ dsh plugin --profile <name> add dsh-browser-playwright
 
 This Rivers variant mounts three rows: the `ctx.browser` seam (`service`), the Playwright provider (`playwright`), and a child-only browser setup (`subagent`). The root agent receives no `browser_*` tools. A preset must expose a fixed `browser_agent` continuable child whose persona starts with `[dsh-browser-subagent:v1]` and whose inherited tool filter is `allow: []`.
 
-The marked child receives only ordinary browser interaction tools plus the host-provided `report` tool. `browser_extract` and `browser_evaluate` are deliberately absent; Soul persona/memory sections are shadowed, and the child's browser context is closed when it ends. This is prompt-injection containment, not a network boundary: private-network destinations are not blocked by this variant.
+The marked child receives `web_fetch`, ordinary browser interaction tools, and the host-provided `report` tool. It should prefer lightweight fetches for static pages and start Chromium only for dynamic interaction. `web_search`, `browser_extract`, and `browser_evaluate` are deliberately absent; Soul persona/memory sections are shadowed, and the child's browser context is closed when it ends. This is prompt-injection containment, not a network boundary: private-network destinations are not blocked by this variant.
 
 ### Browser binary
 
@@ -106,7 +106,7 @@ A swappable capability seam, one package:
 - `service` — `ctx.browser`: the provider registry with configured-or-auto selection semantics (a configured id must exist; one usable provider auto-selects; several require an explicit choice).
 - `playwright` — the provider: one shared browser, one `BrowserContext` per calling session, LRU eviction, idle disposal, URL policy, and the injected snapshot engine.
 - `tool` — the consumer: `defineTool`-built tools whose canonical values are structured JSON and whose rendered text is the snapshot tree.
-- `subagent` — a fail-closed continuable-child setup that shadows Soul context, installs a 15-tool browser allowlist in the child scope, and disposes the child's browser owner on teardown.
+- `subagent` — a fail-closed continuable-child setup that shadows Soul context, installs `web_fetch` plus a 15-tool browser allowlist in the child scope, and disposes the child's browser owner on teardown. Fetch results are capped at 50,000 characters by default.
 
 Other providers (remote browsers, Browserbase, Steel, …) can register into `ctx.browser`; the tool schemas stay unchanged. Browser sessions survive across tool calls and keep cookies, storage, and login state within one harness session.
 
@@ -139,7 +139,7 @@ pnpm dsh web --patch ./browser-plugin/dev.cordis.yml
 
 ### Tool schemas
 
-The standalone tool plugin has 17 schemas. In this variant's default bundle, only 15 schemas join the marked browser child's assembly; none join the parent. Each carries a one-line task-oriented description. Snapshot results are bounded: at most `maxNodes` nodes, names capped at `maxNameLength`, and the truncation flag is explicit.
+The standalone tool plugin has 17 schemas. In this variant's default bundle, `web_fetch` and 15 browser schemas join the marked browser child's assembly; none join the parent. Each carries a one-line task-oriented description. Snapshot results are bounded: at most `maxNodes` nodes, names capped at `maxNameLength`, and the truncation flag is explicit.
 
 #### Token effect
 
